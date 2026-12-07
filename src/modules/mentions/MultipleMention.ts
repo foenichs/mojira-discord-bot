@@ -1,15 +1,12 @@
 import { EmbedBuilder } from 'discord.js';
 import MojiraBot from '../../core/MojiraBot.js';
-import { Mention } from './Mention.js';
 import { JiraError } from 'jira.js';
 import { MarkdownUtil } from '../../util/MarkdownUtil.js';
 
-export class MultipleMention extends Mention {
+export class MultipleMention {
 	private tickets: string[];
 
 	constructor( tickets: string[] ) {
-		super();
-
 		this.tickets = tickets;
 	}
 

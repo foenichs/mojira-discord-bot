@@ -1,4 +1,4 @@
-import { MentionRegistry } from '../mentions/MentionRegistry.js';
+import { IssueUtil } from '../../util/IssueUtil.js';
 import { FilterFeedConfig } from '../../core/BotConfig.js';
 import { Message, SendableChannels } from 'discord.js';
 import log4js from 'log4js';
@@ -99,7 +99,7 @@ export default class CachedFilterFeedTask extends Task {
 
 		if ( unknownTickets.length > 0 ) {
 			try {
-				const embed = await MentionRegistry.getMention( unknownTickets, this.channel ).getEmbed();
+				const embed = await IssueUtil.getPreview( unknownTickets, this.channel );
 
 				let message = '';
 

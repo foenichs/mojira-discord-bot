@@ -1,36 +1,16 @@
-import { EmbedBuilder, Message } from 'discord.js';
+import { EmbedBuilder, Message, SendableChannels } from 'discord.js';
 import Command from '../../core/commands/commandHandlers/Command.js';
-import { MentionRegistry } from './MentionRegistry.js';
 import BotConfig from '../../core/BotConfig.js';
 import { ChannelConfigUtil } from '../../util/ChannelConfigUtil.js';
-import DiscordUtil from '../../util/DiscordUtil.js';
-import { JiraError } from 'jira.js';
+import { IssueUtil } from '../../util/IssueUtil.js';
 
 export default class MentionCommand extends Command {
-	public static get ticketPattern(): string {
-		return `(?<ticketid>(?:${ BotConfig.projects.join( '|' ) })-\\d+)`;
-	}
-
-	/**
-	 * @returns A NEW regex object every time. You have to store it as a variable if you use `exec` on it, otherwise you will encounter infinite loops.
-	 */
-	public static getTicketIdRegex(): RegExp {
-		return new RegExp( `(?<=^|[^${ BotConfig.forbiddenTicketPrefix }])(?<=${ BotConfig.requiredTicketPrefix })(${ MentionCommand.ticketPattern })`, 'g' );
-	}
-
-	/**
-	 * @returns A NEW regex object every time. You have to store it as a variable if you use `exec` on it, otherwise you will encounter infinite loops.
-	 */
-	public static getTicketLinkRegex(): RegExp {
-		return new RegExp( `https?://bugs\\.mojang\\.com/(?:browse|projects/\\w+/issues)/${ MentionCommand.ticketPattern }`, 'g' );
-	}
-
 	public test( messageText: string ): boolean | string[] {
 
 		// replace all issues posted in the form of a link from the search either with a mention or remove them
 		if ( !BotConfig.ticketUrlsCauseEmbed || BotConfig.requiredTicketPrefix ) {
 			messageText = messageText.replace(
-				MentionCommand.getTicketLinkRegex(),
+				IssueUtil.getLinkRegex(),
 				BotConfig.ticketUrlsCauseEmbed ? `${ BotConfig.requiredTicketPrefix }$1` : ''
 			);
 		}
@@ -42,56 +22,36 @@ export default class MentionCommand extends Command {
 				.join( '\n' );
 		}
 
-		let ticketMatch: RegExpExecArray | null;
-		const ticketIdRegex = MentionCommand.getTicketIdRegex();
-		const ticketMatches: Set<string> = new Set();
-
-		while ( ( ticketMatch = ticketIdRegex.exec( messageText ) ) !== null ) {
-			ticketMatches.add( ticketMatch[1] );
-		}
-
-		return ticketMatches.size ? Array.from( ticketMatches ) : false;
+		const issues = new Set( Array.from( messageText.matchAll( IssueUtil.getMentionRegex() ), match => match[1] ) );
+		return issues.size ? Array.from( issues ) : false;
 	}
 
 	public async run( message: Message, args: string[] ): Promise<boolean> {
-		if ( ChannelConfigUtil.mentionsDisabled( message.channel ) ) return false;
-
-		if ( !message.channel.isSendable() ) {
-			return false;
-		}
-
-		const mention = MentionRegistry.getMention( args, message.channel );
+		if ( ChannelConfigUtil.mentionsDisabled( message.channel ) || !message.channel.isSendable() ) return false;
 
 		let embed: EmbedBuilder;
 		try {
-			embed = await mention.getEmbed();
+			embed = await IssueUtil.getPreview( args, message.channel );
 		} catch ( error ) {
-			const jiraError = error as JiraError;
+			const { message: errorMessage } = error as Error;
+			Command.logger.info( `Error when retrieving issue information: ${ errorMessage }` );
 			try {
-				Command.logger.info( `Error when retrieving issue information: ${ jiraError.message }` );
-				await message.channel.send( `${ message.author } ${ jiraError.message }` );
+				await message.channel.send( `${ message.author } ${ errorMessage }` );
 			} catch ( discordError ) {
 				Command.logger.error( discordError );
 			}
 			return false;
 		}
 
-		if ( embed === undefined ) return false;
-		let messageAuthorNormalizedTag: string;
-		if ( message.author.discriminator === '0' ) {
-			messageAuthorNormalizedTag = message.author.username;
-		} else {
-			messageAuthorNormalizedTag = message.author.tag;
-		}
-		embed.setFooter( { text: messageAuthorNormalizedTag, iconURL: message.author.avatarURL() ?? undefined } )
+		embed.setFooter( { text: message.author.tag, iconURL: message.author.avatarURL() ?? undefined } )
 			.setTimestamp( message.createdAt );
 
-		const matchesTicketId = message.content.match( new RegExp( `^\\s*${ BotConfig.requiredTicketPrefix }${ MentionCommand.ticketPattern }\\s*$` ) );
-		const matchesTicketUrl = message.content.match( new RegExp( `^\\s*https?://bugs.mojang.com/browse/${ MentionCommand.ticketPattern }\\s*$` ) );
-		const shouldDelete = message.deletable && ( matchesTicketId !== null || ( BotConfig.ticketUrlsCauseEmbed && matchesTicketUrl !== null ) );
+		const onlyIssueId = new RegExp( `^\\s*${ BotConfig.requiredTicketPrefix }${ IssueUtil.pattern }\\s*$` ).test( message.content );
+		const onlyIssueUrl = new RegExp( `^\\s*https?://bugs\\.mojang\\.com/browse/${ IssueUtil.pattern }\\s*$` ).test( message.content );
+		const shouldDelete = message.deletable && ( onlyIssueId || ( BotConfig.ticketUrlsCauseEmbed && onlyIssueUrl ) );
 
 		try {
-			await DiscordUtil.sendMentionMessage( message, { embeds: [embed] }, shouldDelete );
+			await MentionCommand.send( message, message.channel, embed, shouldDelete );
 		} catch ( err ) {
 			Command.logger.error( err );
 			return false;
@@ -106,6 +66,18 @@ export default class MentionCommand extends Command {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Sends embed, taking over message's reply and its ping if message gets deleted
+	 */
+	private static async send( message: Message, channel: SendableChannels, embed: EmbedBuilder, copyReply: boolean ): Promise<void> {
+		const replyTo = copyReply && message.reference?.messageId ? await message.fetchReference().catch( () => undefined ) : undefined;
+		if ( replyTo ) {
+			await replyTo.reply( { embeds: [embed], allowedMentions: { repliedUser: message.mentions.users.has( replyTo.author.id ) } } );
+		} else {
+			await channel.send( { embeds: [embed] } );
+		}
 	}
 
 	public asString( args: string[] ): string {

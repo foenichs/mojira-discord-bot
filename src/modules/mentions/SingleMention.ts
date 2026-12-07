@@ -1,17 +1,14 @@
 import { EmbedBuilder, escapeMarkdown, TextBasedChannel } from 'discord.js';
 import MojiraBot from '../../core/MojiraBot.js';
 import { MarkdownUtil } from '../../util/MarkdownUtil.js';
-import { Mention } from './Mention.js';
 import { ChannelConfigUtil } from '../../util/ChannelConfigUtil.js';
 import { JiraError } from 'jira.js';
 
-export class SingleMention extends Mention {
+export class SingleMention {
 	private ticket: string;
 	private channel: TextBasedChannel;
 
 	constructor( ticket: string, channel: TextBasedChannel ) {
-		super();
-
 		this.ticket = ticket;
 		this.channel = channel;
 	}
