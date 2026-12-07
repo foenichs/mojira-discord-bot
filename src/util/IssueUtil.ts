@@ -1,10 +1,24 @@
-import { EmbedBuilder, TextBasedChannel } from 'discord.js';
+import { ContainerBuilder, EmbedBuilder, escapeMarkdown, SeparatorSpacingSize } from 'discord.js';
+import { JiraError, Version2Models } from 'jira.js';
 import BotConfig from '../core/BotConfig.js';
-import { SingleMention } from '../modules/mentions/SingleMention.js';
+import MojiraBot from '../core/MojiraBot.js';
 import { MultipleMention } from '../modules/mentions/MultipleMention.js';
+import { AppEmojiUtil } from './AppEmojiUtil.js';
+import { MarkdownUtil } from './MarkdownUtil.js';
+
+type Issue = Version2Models.Issue & { fields: { customfield_10054?: { value: string } } };
 
 export class IssueUtil {
-	/** Pattern matching issue ID of configured projects in "issueid" group */
+	// Fields shown in preview, with confirmation status in customfield_10054
+	private static readonly previewFields = [
+		'summary', 'description', 'resolution', 'fixVersions', 'customfield_10054', 'reporter', 'comment', 'votes', 'created',
+	];
+
+	// Rendered lines and characters per line description is cut to
+	private static readonly descriptionLines = 3;
+	private static readonly descriptionLineWidth = 88;
+
+	/** Pattern matching issue ID of configured projects in issueid group */
 	public static get pattern(): string {
 		return `(?<issueid>(?:${ BotConfig.projects.join( '|' ) })-\\d+)`;
 	}
@@ -19,8 +33,138 @@ export class IssueUtil {
 		return new RegExp( `https?://bugs\\.mojang\\.com/(?:browse|projects/\\w+/issues)/${ this.pattern }`, 'g' );
 	}
 
-	/** Embed previewing single issue with details, or several as list */
-	public static getPreview( issues: string[], channel: TextBasedChannel ): Promise<EmbedBuilder> {
-		return issues.length === 1 ? new SingleMention( issues[0], channel ).getEmbed() : new MultipleMention( issues ).getEmbed();
+	/** Container previewing issue's summary, description start and details */
+	public static async getPreview( id: string ): Promise<ContainerBuilder> {
+		const { key, fields } = await this.getIssue( id );
+		const description = this.getDescription( fields.description ?? '', fields.summary );
+
+		const title = `### [${ key }](https://bugs.mojang.com/browse/${ key })  ${ this.getPlainText( fields.summary ) }`;
+
+		return new ContainerBuilder()
+			.addTextDisplayComponents( text => text.setContent( description ? `${ title }\n${ description }` : title ) )
+			.addSeparatorComponents( separator => separator.setDivider( false ).setSpacing( SeparatorSpacingSize.Small ) )
+			.addTextDisplayComponents( text => text.setContent( this.getDetails( fields ) ) );
+	}
+
+	/** Embed listing several issues */
+	public static getListPreview( ids: string[] ): Promise<EmbedBuilder> {
+		return new MultipleMention( ids ).getEmbed();
+	}
+
+	/** Issue with preview fields, throwing readable error if it can't be retrieved */
+	private static async getIssue( id: string ): Promise<Issue> {
+		try {
+			return await MojiraBot.jira.issues.getIssue( { issueIdOrKey: id, fields: this.previewFields } );
+		} catch ( error ) {
+			const jiraError = error as JiraError;
+			const messages: Record<number, string> = {
+				404: `**${ id }** doesn't exist.`,
+				403: `**${ id }** is private.`,
+				401: `**${ id }** is private or was deleted.`,
+			};
+			const message = jiraError.response && messages[jiraError.status ?? 0];
+			throw new Error( message || `Couldn't load **${ id }**: ${ jiraError.message }` );
+		}
+	}
+
+	/** Line of status, creation time, reporter if known, comment and vote count from 2 */
+	private static getDetails( fields: Issue['fields'] ): string {
+		const { resolution, fixVersions, customfield_10054, created, reporter, comment, votes } = fields;
+		const fixVersionNames = fixVersions.map( version => version.name ).join( ', ' );
+		const fixedIn = resolution?.name === 'Fixed' && fixVersionNames ? ` in ${ fixVersionNames }` : '';
+		const status = resolution ? `${ resolution.name }${ fixedIn }` : customfield_10054?.value ?? 'Unresolved';
+
+		const details = [
+			`${ AppEmojiUtil.get( resolution ? 'resolved' : 'unresolved' ) } **${ escapeMarkdown( status ) }**`,
+			`${ AppEmojiUtil.get( 'created' ) } ${ MarkdownUtil.timestamp( new Date( created ), 'R' ) }`,
+		];
+		if ( reporter?.displayName ) {
+			details.push( `${ AppEmojiUtil.get( 'reporter' ) } **${ escapeMarkdown( reporter.displayName ) }**` );
+		}
+		if ( ( comment?.total ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'comments' ) } **${ comment.total }**` );
+		if ( ( votes?.votes ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'votes' ) } **${ votes.votes }**` );
+
+		return details.join( '   ' );
+	}
+
+	/** Description as plain text without first heading and repeated summary, lines joined by two spaces and cut to fit preview */
+	private static getDescription( description: string, summary: string ): string {
+		let text = MarkdownUtil.jira2md( description.replace( /^\s*[\r\n]/gm, '\n' ) )
+			// First heading
+			.replace( /^#.*$/m, '' )
+			// Empty lines
+			.replace( /(^|\n)\s*(\n|$)/g, '\n' )
+			// Later headings as plain lines
+			.replace( /^#+\s*(.*)$/gm, '$1' )
+			.trim();
+
+		const repeated = summary.trim().replace( /[.!?:]+$/, '' );
+		if ( text.toLowerCase().startsWith( repeated.toLowerCase() ) ) {
+			text = text.slice( repeated.length ).replace( /^[\s.!?:,;-]+/, '' );
+		}
+
+		return this.clamp( this.numberLists( text.split( '\n' ) ).map( line => this.getPlainText( line ) ) );
+	}
+
+	/** Lines with numbered list items counted up per level */
+	private static numberLists( lines: string[] ): string[] {
+		const counters: number[] = [];
+		return lines.map( line => {
+			const item = /^(\s*)1\. /.exec( line );
+			if ( !item ) {
+				counters.length = 0;
+				return line;
+			}
+			const depth = item[1].length;
+			counters.length = depth + 1;
+			counters[depth] = ( counters[depth] ?? 0 ) + 1;
+			return line.replace( '1. ', `${ counters[depth] }. ` );
+		} );
+	}
+
+	/** Text with formatting removed and remaining Discord markdown escaped, keeping inline code */
+	private static getPlainText( text: string ): string {
+		return text.split( /(`[^`]+`)/ ).map( ( part, index ) => index % 2 ? part : escapeMarkdown(
+			part
+				// Masked links as their text
+				.replace( /\[([^\]]*)\]\([^)]*\)/g, '$1' )
+				// Bold, underline and strikethrough
+				.replace( /\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~/g, ( _match, bold, underline, strike ) => ( bold ?? underline ?? strike ).trim() )
+				// Italics
+				.replace( /(^|[\s(])([_*])(\S(?:.*?\S)?)\2(?=[\s.,:;!?)]|$)/g, '$1$3' ),
+			{ heading: true, bulletedList: true, numberedList: true, maskedLink: true }
+		) ).join( '' );
+	}
+
+	/** Lines joined by two spaces, cut at word with ellipsis once they exceed description line limit */
+	private static clamp( lines: string[] ): string {
+		const visibleLength = ( word: string ): number => word.replace( /[*_~`\\]/g, '' ).length;
+		// Words with space before them, two spaces at line start
+		const words = lines.flatMap( ( line, index ) => ( line.match( /\S+/g ) ?? [] ).map( ( text, position ) => {
+			const gap = position ? ' ' : index ? '  ' : '';
+			return { text, gap };
+		} ) );
+		const join = ( kept: typeof words ): string => kept.map( word => word.gap + word.text ).join( '' ).trim();
+
+		const kept: typeof words = [];
+		let rows = 1;
+		let row = 0;
+		for ( const word of words ) {
+			const length = visibleLength( word.text );
+			if ( row && row + word.gap.length + length > this.descriptionLineWidth ) {
+				if ( rows === this.descriptionLines ) {
+					while ( kept.length && row + 3 > this.descriptionLineWidth ) row -= visibleLength( kept.pop()?.text ?? '' ) + 1;
+					const text = join( kept ).replace( /[.,:;]+$/, '' );
+					// Closes inline code cut open
+					return `${ text }${ ( text.match( /(?<!\\)`/g )?.length ?? 0 ) % 2 ? '`' : '' }...`;
+				}
+				rows++;
+				row = length;
+			} else {
+				row += ( row ? word.gap.length : 0 ) + length;
+			}
+			kept.push( word );
+		}
+		return join( kept );
 	}
 }

@@ -1,4 +1,4 @@
-import { EmbedBuilder, Message, SendableChannels } from 'discord.js';
+import { Message, MessageFlags, MessageReplyOptions, SendableChannels } from 'discord.js';
 import Command from '../../core/commands/commandHandlers/Command.js';
 import BotConfig from '../../core/BotConfig.js';
 import { ChannelConfigUtil } from '../../util/ChannelConfigUtil.js';
@@ -29,9 +29,17 @@ export default class MentionCommand extends Command {
 	public async run( message: Message, args: string[] ): Promise<boolean> {
 		if ( ChannelConfigUtil.mentionsDisabled( message.channel ) || !message.channel.isSendable() ) return false;
 
-		let embed: EmbedBuilder;
+		let preview: MessageReplyOptions;
 		try {
-			embed = await IssueUtil.getPreview( args, message.channel );
+			if ( args.length === 1 ) {
+				const container = await IssueUtil.getPreview( args[0] );
+				preview = { components: [container], flags: MessageFlags.IsComponentsV2 };
+			} else {
+				const embed = await IssueUtil.getListPreview( args );
+				embed.setFooter( { text: message.author.tag, iconURL: message.author.avatarURL() ?? undefined } )
+					.setTimestamp( message.createdAt );
+				preview = { embeds: [embed] };
+			}
 		} catch ( error ) {
 			const { message: errorMessage } = error as Error;
 			Command.logger.info( `Error when retrieving issue information: ${ errorMessage }` );
@@ -43,15 +51,12 @@ export default class MentionCommand extends Command {
 			return false;
 		}
 
-		embed.setFooter( { text: message.author.tag, iconURL: message.author.avatarURL() ?? undefined } )
-			.setTimestamp( message.createdAt );
-
 		const onlyIssueId = new RegExp( `^\\s*${ BotConfig.requiredTicketPrefix }${ IssueUtil.pattern }\\s*$` ).test( message.content );
 		const onlyIssueUrl = new RegExp( `^\\s*https?://bugs\\.mojang\\.com/browse/${ IssueUtil.pattern }\\s*$` ).test( message.content );
 		const shouldDelete = message.deletable && ( onlyIssueId || ( BotConfig.ticketUrlsCauseEmbed && onlyIssueUrl ) );
 
 		try {
-			await MentionCommand.send( message, message.channel, embed, shouldDelete );
+			await MentionCommand.send( message, message.channel, preview, shouldDelete );
 		} catch ( err ) {
 			Command.logger.error( err );
 			return false;
@@ -69,14 +74,14 @@ export default class MentionCommand extends Command {
 	}
 
 	/**
-	 * Sends embed, taking over message's reply and its ping if message gets deleted
+	 * Sends preview, taking over message's reply and its ping if message gets deleted
 	 */
-	private static async send( message: Message, channel: SendableChannels, embed: EmbedBuilder, copyReply: boolean ): Promise<void> {
+	private static async send( message: Message, channel: SendableChannels, preview: MessageReplyOptions, copyReply: boolean ): Promise<void> {
 		const replyTo = copyReply && message.reference?.messageId ? await message.fetchReference().catch( () => undefined ) : undefined;
 		if ( replyTo ) {
-			await replyTo.reply( { embeds: [embed], allowedMentions: { repliedUser: message.mentions.users.has( replyTo.author.id ) } } );
+			await replyTo.reply( { ...preview, allowedMentions: { repliedUser: message.mentions.users.has( replyTo.author.id ) } } );
 		} else {
-			await channel.send( { embeds: [embed] } );
+			await channel.send( preview );
 		}
 	}
 

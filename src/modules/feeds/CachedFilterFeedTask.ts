@@ -1,6 +1,6 @@
 import { IssueUtil } from '../../util/IssueUtil.js';
 import { FilterFeedConfig } from '../../core/BotConfig.js';
-import { Message, SendableChannels } from 'discord.js';
+import { Message, MessageFlags, SendableChannels, TextDisplayBuilder } from 'discord.js';
 import log4js from 'log4js';
 import Task from '../../core/tasks/Task.js';
 import { NewsUtil } from '../../util/NewsUtil.js';
@@ -99,20 +99,21 @@ export default class CachedFilterFeedTask extends Task {
 
 		if ( unknownTickets.length > 0 ) {
 			try {
-				const embed = await IssueUtil.getPreview( unknownTickets, this.channel );
-
-				let message = '';
 
 				let filterFeedMessage: Message;
 
 				if ( unknownTickets.length > 1 ) {
+					const embed = await IssueUtil.getListPreview( unknownTickets );
 					embed.setTitle(
 						this.title.replace( /\{\{num}}/g, unknownTickets.length.toString() )
 					);
 					filterFeedMessage = await this.channel.send( { embeds: [embed] } );
 				} else {
-					message = this.titleSingle;
-					filterFeedMessage = await this.channel.send( { content: message, embeds: [embed] } );
+					const preview = await IssueUtil.getPreview( unknownTickets[0] );
+					filterFeedMessage = await this.channel.send( {
+						flags: MessageFlags.IsComponentsV2,
+						components: [new TextDisplayBuilder().setContent( this.titleSingle ), preview],
+					} );
 				}
 
 				if ( this.publish ) {
