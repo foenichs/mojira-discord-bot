@@ -84,7 +84,8 @@ export class IssueUtil {
 		if ( ( comment?.total ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'comments' ) } **${ comment.total }**` );
 		if ( ( votes?.votes ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'votes' ) } **${ votes.votes }**` );
 
-		return details.join( '   ' );
+		// Non-breaking spaces keep each detail on one line
+		return details.map( detail => detail.replace( / /g, ' ' ) ).join( '   ' );
 	}
 
 	/** Description as plain text without first heading and repeated summary, lines joined by two spaces and cut to fit preview */
