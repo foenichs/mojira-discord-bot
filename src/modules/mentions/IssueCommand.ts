@@ -32,7 +32,7 @@ export default class IssueCommand extends SlashCommand {
 		} else {
 			try {
 				if ( issues.length === 1 ) {
-					const container = await IssueUtil.getPreview( issues[0] );
+					const container = await IssueUtil.getPreview( issues[0], interaction.user.id );
 					preview = { components: [container], flags: MessageFlags.IsComponentsV2 };
 				} else {
 					const embed = await IssueUtil.getListPreview( issues );

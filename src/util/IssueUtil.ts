@@ -1,4 +1,4 @@
-import { ContainerBuilder, EmbedBuilder, escapeMarkdown, SeparatorSpacingSize } from 'discord.js';
+import { ComponentType, ContainerBuilder, EmbedBuilder, escapeMarkdown, Message, PartialMessage, SeparatorSpacingSize, Snowflake } from 'discord.js';
 import { JiraError, Version2Models } from 'jira.js';
 import BotConfig from '../core/BotConfig.js';
 import MojiraBot from '../core/MojiraBot.js';
@@ -18,6 +18,10 @@ export class IssueUtil {
 	private static readonly descriptionLines = 3;
 	private static readonly descriptionLineWidth = 88;
 
+	// Invoker ID bits per component ID, with chunk position in bits above
+	private static readonly invokerChunkBits = 21n;
+	private static readonly invokerChunkMask = ( 1n << IssueUtil.invokerChunkBits ) - 1n;
+
 	/** Pattern matching issue ID of configured projects in issueid group */
 	public static get pattern(): string {
 		return `(?<issueid>(?:${ BotConfig.projects.join( '|' ) })-\\d+)`;
@@ -33,17 +37,37 @@ export class IssueUtil {
 		return new RegExp( `https?://bugs\\.mojang\\.com/(?:browse|projects/\\w+/issues)/${ this.pattern }`, 'g' );
 	}
 
-	/** Container previewing issue's summary, description start and details */
-	public static async getPreview( id: string ): Promise<ContainerBuilder> {
+	/** Container previewing issue's summary, description start and details, with invoker ID encoded in component IDs */
+	public static async getPreview( id: string, invoker?: Snowflake ): Promise<ContainerBuilder> {
 		const { key, fields } = await this.getIssue( id );
 		const description = this.getDescription( fields.description ?? '', fields.summary );
 
 		const title = `### [${ key }](https://bugs.mojang.com/browse/${ key })  ${ this.getPlainText( fields.summary ) }`;
 
-		return new ContainerBuilder()
+		const preview = new ContainerBuilder()
 			.addTextDisplayComponents( text => text.setContent( description ? `${ title }\n${ description }` : title ) )
 			.addSeparatorComponents( separator => separator.setDivider( false ).setSpacing( SeparatorSpacingSize.Small ) )
 			.addTextDisplayComponents( text => text.setContent( this.getDetails( fields ) ) );
+
+		if ( invoker ) {
+			preview.components.forEach( ( component, index ) => component.setId( Number(
+				BigInt( index + 1 ) << this.invokerChunkBits | BigInt( invoker ) >> this.invokerChunkBits * BigInt( index ) & this.invokerChunkMask
+			) ) );
+		}
+		return preview;
+	}
+
+	/** Invoker ID decoded from preview's component IDs */
+	public static getInvoker( message: Message | PartialMessage ): Snowflake | undefined {
+		const [ preview ] = message.components;
+		if ( preview?.type !== ComponentType.Container ) return undefined;
+
+		const chunks = preview.components.map( component => BigInt( component.id ?? 0 ) ).filter( id => id >> this.invokerChunkBits );
+		if ( chunks.length !== preview.components.length ) return undefined;
+
+		return chunks.reduce( ( invoker, id ) =>
+			invoker | ( id & this.invokerChunkMask ) << this.invokerChunkBits * ( ( id >> this.invokerChunkBits ) - 1n ), 0n
+		).toString();
 	}
 
 	/** Embed listing several issues */

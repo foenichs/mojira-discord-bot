@@ -32,7 +32,7 @@ export default class MentionCommand extends Command {
 		let preview: MessageReplyOptions;
 		try {
 			if ( args.length === 1 ) {
-				const container = await IssueUtil.getPreview( args[0] );
+				const container = await IssueUtil.getPreview( args[0], message.author.id );
 				preview = { components: [container], flags: MessageFlags.IsComponentsV2 };
 			} else {
 				const embed = await IssueUtil.getListPreview( args );
