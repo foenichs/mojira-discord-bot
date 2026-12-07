@@ -113,7 +113,6 @@ export interface VersionFeedConfig {
 export interface ReleaseFeedConfig {
 	channel: Snowflake;
 	interval: number;
-	emoji: string;
 	publish?: boolean;
 	youtubeKey?: string;
 }

@@ -265,9 +265,6 @@ releaseFeed:
   # The interval of the check for new releases, in seconds.
   interval: <number>
 
-  # The emoji in front of the "Written By" line.
-  emoji: <string>
-
   # Whether the bot should automatically publish release posts, if the channel is an announcement channel.
   # Optional; false by default.
   publish: <boolean>

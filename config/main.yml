@@ -147,5 +147,4 @@ versionFeeds:
 releaseFeed:
   channel: '647816988353363978'
   interval: 180
-  emoji: '<:villager:1575651056891727873>'
   publish: true
