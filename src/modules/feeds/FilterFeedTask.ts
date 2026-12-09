@@ -1,6 +1,6 @@
 import { IssueUtil } from '../../util/IssueUtil.js';
 import { FilterFeedConfig } from '../../core/BotConfig.js';
-import { Message, MessageFlags, SendableChannels, TextDisplayBuilder } from 'discord.js';
+import { MessageFlags, SendableChannels, TextDisplayBuilder } from 'discord.js';
 import log4js from 'log4js';
 import Task from '../../core/tasks/Task.js';
 import { NewsUtil } from '../../util/NewsUtil.js';
@@ -58,21 +58,13 @@ export default class FilterFeedTask extends Task {
 		if ( unknownTickets.length > 0 ) {
 			try {
 
-				let filterFeedMessage: Message;
-
-				if ( unknownTickets.length > 1 ) {
-					const embed = await IssueUtil.getListPreview( unknownTickets );
-					embed.setTitle(
-						this.title.replace( /\{\{num\}\}/g, unknownTickets.length.toString() )
-					);
-					filterFeedMessage = await this.channel.send( { embeds: [embed] } );
-				} else {
-					const preview = await IssueUtil.getPreview( unknownTickets[0] );
-					filterFeedMessage = await this.channel.send( {
-						flags: MessageFlags.IsComponentsV2,
-						components: [new TextDisplayBuilder().setContent( this.titleSingle ), preview],
-					} );
-				}
+				const several = unknownTickets.length > 1;
+				const title = several ? this.title.replace( /\{\{num\}\}/g, unknownTickets.length.toString() ) : this.titleSingle;
+				const preview = several ? await IssueUtil.getListPreview( unknownTickets ) : await IssueUtil.getPreview( unknownTickets[0] );
+				const filterFeedMessage = await this.channel.send( {
+					flags: MessageFlags.IsComponentsV2,
+					components: [new TextDisplayBuilder().setContent( title ), preview],
+				} );
 
 				if ( this.publish ) {
 					NewsUtil.publishMessage( filterFeedMessage ).catch( err => {

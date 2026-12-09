@@ -1,8 +1,10 @@
-import { ComponentType, ContainerBuilder, EmbedBuilder, escapeMarkdown, Message, PartialMessage, SeparatorSpacingSize, Snowflake } from 'discord.js';
+import {
+	ActionRowBuilder, ButtonBuilder, ButtonStyle, Component, ComponentType, ContainerBuilder, escapeMarkdown,
+	Message, PartialMessage, SeparatorSpacingSize, Snowflake,
+} from 'discord.js';
 import { JiraError, Version2Models } from 'jira.js';
 import BotConfig from '../core/BotConfig.js';
 import MojiraBot from '../core/MojiraBot.js';
-import { MultipleMention } from '../modules/mentions/MultipleMention.js';
 import { AppEmojiUtil } from './AppEmojiUtil.js';
 import { MarkdownUtil } from './MarkdownUtil.js';
 
@@ -17,6 +19,10 @@ export class IssueUtil {
 	// Rendered lines and characters per line description is cut to
 	private static readonly descriptionLines = 3;
 	private static readonly descriptionLineWidth = 88;
+
+	// Issues shown in list preview, with fields shown per issue
+	private static readonly listedIssues = 4;
+	private static readonly listFields = [ 'summary', 'resolution', 'fixVersions', 'customfield_10054' ];
 
 	// Invoker ID bits per component ID, with chunk position in bits above
 	private static readonly invokerChunkBits = 21n;
@@ -37,7 +43,7 @@ export class IssueUtil {
 		return new RegExp( `https?://bugs\\.mojang\\.com/(?:browse|projects/\\w+/issues)/${ this.pattern }`, 'g' );
 	}
 
-	/** Container previewing issue's summary, description start and details, with invoker ID encoded in component IDs */
+	/** Container previewing issue's summary, description start and details */
 	public static async getPreview( id: string, invoker?: Snowflake ): Promise<ContainerBuilder> {
 		const { key, fields } = await this.getIssue( id );
 		const description = this.getDescription( fields.description ?? '', fields.summary );
@@ -49,12 +55,59 @@ export class IssueUtil {
 			.addSeparatorComponents( separator => separator.setDivider( false ).setSpacing( SeparatorSpacingSize.Small ) )
 			.addTextDisplayComponents( text => text.setContent( this.getDetails( fields ) ) );
 
-		if ( invoker ) {
-			preview.components.forEach( ( component, index ) => component.setId( Number(
-				BigInt( index + 1 ) << this.invokerChunkBits | BigInt( invoker ) >> this.invokerChunkBits * BigInt( index ) & this.invokerChunkMask
-			) ) );
+		// Invoker ID encoded in component IDs
+		return this.encodeInvoker( preview, invoker );
+	}
+
+	/** Container listing first issues with status and summary, linking search for all if more */
+	public static async getListPreview( ids: string[], invoker?: Snowflake ): Promise<ContainerBuilder> {
+		const searchUrl = ( keys: string[] ): string => MarkdownUtil.searchUrl( `key in(${ keys.join( ',' ) })` );
+		const fitting = ids.filter( ( _id, index ) => searchUrl( ids.slice( 0, index + 1 ) ).length <= 512 );
+		const names = fitting.map( id => `**${ id }**` );
+		const listed = names.length > 1 ? `${ names.slice( 0, -1 ).join( ', ' ) } and ${ names.at( -1 ) }` : names[0];
+
+		let issues: Issue[];
+		try {
+			( { issues = [] } = await MojiraBot.jira.issueSearch.searchForIssuesUsingJqlEnhancedSearch( {
+				jql: `id IN (${ fitting.join( ',' ) }) ORDER BY key ASC`,
+				maxResults: this.listedIssues,
+				fields: this.listFields,
+			} ) as { issues?: Issue[] } );
+		} catch ( error ) {
+			throw new Error( `Couldn't load ${ listed }: ${ ( error as JiraError ).message }` );
 		}
+		if ( !issues.length ) throw new Error( 'The provided issue IDs **don\'t exist** or are **private**.' );
+
+		// Single preview if others weren't found, as one text display has too few component IDs for invoker ID
+		if ( issues.length === 1 ) return this.getPreview( issues[0].key, invoker );
+
+		const preview = this.addIssues( new ContainerBuilder(), issues );
+		if ( fitting.length > this.listedIssues ) {
+			this.addLink( this.addSeparator( preview, false ), `View all ${ fitting.length } issues`, searchUrl( fitting ) );
+		}
+		return this.encodeInvoker( preview, invoker );
+	}
+
+	/** Container with text display per issue holding key, status and summary, spaced by separators */
+	private static addIssues( preview: ContainerBuilder, issues: Issue[] ): ContainerBuilder {
+		issues.forEach( ( { key, fields }, index ) => {
+			const title = `[**${ key }**](https://bugs.mojang.com/browse/${ key })   ${ this.getDetails( fields, true ) }`;
+			if ( index ) this.addSeparator( preview, false );
+			preview.addTextDisplayComponents( text => text.setContent( `${ title }\n${ this.getPlainText( fields.summary ) }` ) );
+		} );
 		return preview;
+	}
+
+	/** Container with small separator added, with or without divider line */
+	private static addSeparator( preview: ContainerBuilder, divider: boolean ): ContainerBuilder {
+		return preview.addSeparatorComponents( separator => separator.setDivider( divider ).setSpacing( SeparatorSpacingSize.Small ) );
+	}
+
+	/** Container with link button added in its own action row */
+	private static addLink( preview: ContainerBuilder, label: string, url: string ): ContainerBuilder {
+		return preview.addActionRowComponents( new ActionRowBuilder<ButtonBuilder>().addComponents(
+			new ButtonBuilder().setStyle( ButtonStyle.Link ).setLabel( label ).setURL( url )
+		) );
 	}
 
 	/** Invoker ID decoded from preview's component IDs */
@@ -62,17 +115,26 @@ export class IssueUtil {
 		const [ preview ] = message.components;
 		if ( preview?.type !== ComponentType.Container ) return undefined;
 
-		const chunks = preview.components.map( component => BigInt( component.id ?? 0 ) ).filter( id => id >> this.invokerChunkBits );
-		if ( chunks.length !== preview.components.length ) return undefined;
+		const components = preview.components.flatMap<Component>( component =>
+			component.type === ComponentType.ActionRow ? [ component, ...component.components ] : [ component ] );
+		const chunks = components.map( component => BigInt( component.id ?? 0 ) ).filter( id => id >> this.invokerChunkBits );
+		if ( chunks.length !== components.length ) return undefined;
 
 		return chunks.reduce( ( invoker, id ) =>
 			invoker | ( id & this.invokerChunkMask ) << this.invokerChunkBits * ( ( id >> this.invokerChunkBits ) - 1n ), 0n
 		).toString();
 	}
 
-	/** Embed listing several issues */
-	public static getListPreview( ids: string[] ): Promise<EmbedBuilder> {
-		return new MultipleMention( ids ).getEmbed();
+	/** Preview with invoker ID encoded, split into chunks across IDs of its components */
+	private static encodeInvoker( preview: ContainerBuilder, invoker?: Snowflake ): ContainerBuilder {
+		if ( invoker ) {
+			const components = preview.components.flatMap( component =>
+				component instanceof ActionRowBuilder ? [ component, ...component.components ] : [ component ] );
+			components.forEach( ( component, index ) => component.setId( Number(
+				BigInt( index + 1 ) << this.invokerChunkBits | BigInt( invoker ) >> this.invokerChunkBits * BigInt( index ) & this.invokerChunkMask
+			) ) );
+		}
+		return preview;
 	}
 
 	/** Issue with preview fields, throwing readable error if it can't be retrieved */
@@ -91,22 +153,22 @@ export class IssueUtil {
 		}
 	}
 
-	/** Line of status, creation time, reporter if known, comment and vote count from 2 */
-	private static getDetails( fields: Issue['fields'] ): string {
+	/** Line of issue details, only status if brief */
+	private static getDetails( fields: Issue['fields'], brief = false ): string {
 		const { resolution, fixVersions, customfield_10054, created, reporter, comment, votes } = fields;
 		const fixVersionNames = fixVersions.map( version => version.name ).join( ', ' );
 		const fixedIn = resolution?.name === 'Fixed' && fixVersionNames ? ` in ${ fixVersionNames }` : '';
 		const status = resolution ? `${ resolution.name }${ fixedIn }` : customfield_10054?.value ?? 'Unresolved';
 
-		const details = [
-			`${ AppEmojiUtil.get( resolution ? 'resolved' : 'unresolved' ) } **${ escapeMarkdown( status ) }**`,
-			`${ AppEmojiUtil.get( 'created' ) } ${ MarkdownUtil.timestamp( new Date( created ), 'R' ) }`,
-		];
-		if ( reporter?.displayName ) {
-			details.push( `${ AppEmojiUtil.get( 'reporter' ) } **${ escapeMarkdown( reporter.displayName ) }**` );
+		const details = [ `${ AppEmojiUtil.get( resolution ? 'resolved' : 'unresolved' ) } **${ escapeMarkdown( status ) }**` ];
+		if ( !brief ) {
+			details.push( `${ AppEmojiUtil.get( 'created' ) } ${ MarkdownUtil.timestamp( new Date( created ), 'R' ) }` );
+			if ( reporter?.displayName ) {
+				details.push( `${ AppEmojiUtil.get( 'reporter' ) } **${ escapeMarkdown( reporter.displayName ) }**` );
+			}
+			if ( ( comment?.total ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'comments' ) } **${ comment.total }**` );
+			if ( ( votes?.votes ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'votes' ) } **${ votes.votes }**` );
 		}
-		if ( ( comment?.total ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'comments' ) } **${ comment.total }**` );
-		if ( ( votes?.votes ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'votes' ) } **${ votes.votes }**` );
 
 		// Non-breaking spaces keep each detail on one line
 		return details.map( detail => detail.replace( / /g, ' ' ) ).join( '   ' );

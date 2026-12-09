@@ -31,15 +31,10 @@ export default class MentionCommand extends Command {
 
 		let preview: MessageReplyOptions;
 		try {
-			if ( args.length === 1 ) {
-				const container = await IssueUtil.getPreview( args[0], message.author.id );
-				preview = { components: [container], flags: MessageFlags.IsComponentsV2 };
-			} else {
-				const embed = await IssueUtil.getListPreview( args );
-				embed.setFooter( { text: message.author.tag, iconURL: message.author.avatarURL() ?? undefined } )
-					.setTimestamp( message.createdAt );
-				preview = { embeds: [embed] };
-			}
+			const container = args.length === 1
+				? await IssueUtil.getPreview( args[0], message.author.id )
+				: await IssueUtil.getListPreview( args, message.author.id );
+			preview = { components: [container], flags: MessageFlags.IsComponentsV2 };
 		} catch ( error ) {
 			const { message: errorMessage } = error as Error;
 			Command.logger.info( `Error when retrieving issue information: ${ errorMessage }` );

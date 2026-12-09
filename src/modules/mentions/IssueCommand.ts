@@ -31,15 +31,10 @@ export default class IssueCommand extends SlashCommand {
 			error = `**${ escapeMarkdown( invalid ) }** isn't a valid issue ID.`;
 		} else {
 			try {
-				if ( issues.length === 1 ) {
-					const container = await IssueUtil.getPreview( issues[0], interaction.user.id );
-					preview = { components: [container], flags: MessageFlags.IsComponentsV2 };
-				} else {
-					const embed = await IssueUtil.getListPreview( issues );
-					embed.setFooter( { text: interaction.user.tag, iconURL: interaction.user.avatarURL() ?? undefined } )
-						.setTimestamp( interaction.createdAt );
-					preview = { embeds: [embed] };
-				}
+				const container = issues.length === 1
+					? await IssueUtil.getPreview( issues[0], interaction.user.id )
+					: await IssueUtil.getListPreview( issues, interaction.user.id );
+				preview = { components: [container], flags: MessageFlags.IsComponentsV2 };
 			} catch ( err ) {
 				error = ( err as Error ).message;
 			}
