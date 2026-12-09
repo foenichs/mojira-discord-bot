@@ -166,8 +166,8 @@ export class IssueUtil {
 			if ( reporter?.displayName ) {
 				details.push( `${ AppEmojiUtil.get( 'reporter' ) } **${ escapeMarkdown( reporter.displayName ) }**` );
 			}
-			if ( ( comment?.total ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'comments' ) } **${ comment.total }**` );
-			if ( ( votes?.votes ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'votes' ) } **${ votes.votes }**` );
+			if ( ( comment?.total ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'comments' ) } **${ comment.total }** Comments` );
+			if ( ( votes?.votes ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'votes' ) } **${ votes.votes }** Votes` );
 		}
 
 		// Non-breaking spaces keep each detail on one line
