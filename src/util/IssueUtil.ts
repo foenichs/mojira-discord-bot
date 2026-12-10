@@ -20,8 +20,8 @@ export class IssueUtil {
 	private static readonly descriptionLines = 3;
 	private static readonly descriptionLineWidth = 88;
 
-	// Issues shown in list preview, with fields shown per issue
-	private static readonly listedIssues = 4;
+	// Issues shown in list preview, with fields shown per issue in list and search previews
+	private static readonly listedIssues = 10;
 	private static readonly listFields = [ 'summary', 'resolution', 'fixVersions', 'customfield_10054' ];
 
 	// Invoker ID bits per component ID, with chunk position in bits above
@@ -60,7 +60,7 @@ export class IssueUtil {
 	}
 
 	/** Container listing first issues with status and summary, linking search for all if more */
-	public static async getListPreview( ids: string[], invoker?: Snowflake ): Promise<ContainerBuilder> {
+	public static async getListPreview( ids: string[], invoker?: Snowflake, shown = this.listedIssues ): Promise<ContainerBuilder> {
 		const searchUrl = ( keys: string[] ): string => MarkdownUtil.searchUrl( `key in(${ keys.join( ',' ) })` );
 		const fitting = ids.filter( ( _id, index ) => searchUrl( ids.slice( 0, index + 1 ) ).length <= 512 );
 		const names = fitting.map( id => `**${ id }**` );
@@ -70,7 +70,7 @@ export class IssueUtil {
 		try {
 			( { issues = [] } = await MojiraBot.jira.issueSearch.searchForIssuesUsingJqlEnhancedSearch( {
 				jql: `id IN (${ fitting.join( ',' ) }) ORDER BY key ASC`,
-				maxResults: this.listedIssues,
+				maxResults: shown,
 				fields: this.listFields,
 			} ) as { issues?: Issue[] } );
 		} catch ( error ) {
@@ -82,10 +82,36 @@ export class IssueUtil {
 		if ( issues.length === 1 ) return this.getPreview( issues[0].key, invoker );
 
 		const preview = this.addIssues( new ContainerBuilder(), issues );
-		if ( fitting.length > this.listedIssues ) {
+		if ( fitting.length > shown ) {
 			this.addLink( this.addSeparator( preview, false ), `View all ${ fitting.length } issues`, searchUrl( fitting ) );
 		}
 		return this.encodeInvoker( preview, invoker );
+	}
+
+	/** Container with searched query, first results and link to all if more, undefined if none */
+	public static async getSearchPreview( jql: string, query: string, shown: number, invoker?: Snowflake ): Promise<ContainerBuilder | undefined> {
+		const [ { issues = [] }, { count = 0 } ] = await Promise.all( [
+			MojiraBot.jira.issueSearch.searchForIssuesUsingJqlEnhancedSearch( {
+				jql, maxResults: shown, fields: this.listFields,
+			} ) as Promise<{ issues?: Issue[] }>,
+			MojiraBot.jira.issueSearch.countIssues( { jql } ),
+		] );
+		if ( !issues.length ) return undefined;
+
+		const total = Math.max( count, issues.length );
+		const preview = new ContainerBuilder()
+			.addTextDisplayComponents( text => text.setContent( `### ${ AppEmojiUtil.get( 'search' ) } Results for "${ escapeMarkdown( query ) }"` ) );
+		this.addIssues( this.addSeparator( preview, true ), issues );
+
+		const url = MarkdownUtil.searchUrl( jql );
+		if ( total > issues.length && url.length <= 512 ) this.addLink( this.addSeparator( preview, true ), `View all ${ total } issues`, url );
+		return this.encodeInvoker( preview, invoker );
+	}
+
+	/** Container telling search for query found no results */
+	public static getNoResultsPreview( query: string ): ContainerBuilder {
+		return new ContainerBuilder()
+			.addTextDisplayComponents( text => text.setContent( `${ AppEmojiUtil.get( 'search' ) } Found no results for "${ escapeMarkdown( query ) }"` ) );
 	}
 
 	/** Container with text display per issue holding key, status and summary, spaced by separators */

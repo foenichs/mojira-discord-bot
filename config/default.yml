@@ -14,7 +14,7 @@ requiredTicketPrefix: ''
 
 embedDeletionEmoji: '🗑️'
 
-maxSearchResults: 5
+maxSearchResults: 10
 
 projects:
   - BDS
