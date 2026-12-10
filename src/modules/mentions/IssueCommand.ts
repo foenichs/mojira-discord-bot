@@ -1,4 +1,4 @@
-import { escapeMarkdown, ChatInputCommandInteraction, InteractionReplyOptions, MessageFlags, MessageFlagsBitField, SlashCommandBuilder, SharedSlashCommand } from 'discord.js';
+import { ChatInputCommandInteraction, InteractionReplyOptions, MessageFlags, SlashCommandBuilder, SharedSlashCommand } from 'discord.js';
 import { ChannelConfigUtil } from '../../util/ChannelConfigUtil.js';
 import { IssueUtil } from '../../util/IssueUtil.js';
 import SlashCommand from '../../core/commands/commandHandlers/SlashCommand.js';
@@ -26,9 +26,9 @@ export default class IssueCommand extends SlashCommand {
 
 		const invalid = issues.length ? issues.find( issue => !issueRegex.test( issue ) ) : input;
 		let preview: InteractionReplyOptions | undefined;
-		let error: string | undefined;
+		let error = '';
 		if ( invalid !== undefined ) {
-			error = `**${ escapeMarkdown( invalid ) }** isn't a valid issue ID.`;
+			error = 'The provided issue ID is **invalid**.';
 		} else {
 			try {
 				const container = issues.length === 1
@@ -42,7 +42,7 @@ export default class IssueCommand extends SlashCommand {
 
 		if ( preview === undefined ) {
 			try {
-				await interaction.reply( { content: error, flags: [MessageFlagsBitField.Flags.Ephemeral] } );
+				await interaction.reply( { components: [IssueUtil.getWarning( error )], flags: [MessageFlags.Ephemeral, MessageFlags.IsComponentsV2] } );
 			} catch ( err ) {
 				SlashCommand.logger.error( err );
 				return false;

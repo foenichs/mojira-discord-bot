@@ -42,7 +42,7 @@ export default class MentionCommand extends Command {
 			const { message: errorMessage } = error as Error;
 			Command.logger.info( `Error when retrieving issue information: ${ errorMessage }` );
 			try {
-				await message.channel.send( `${ message.author } ${ errorMessage }` );
+				await message.reply( { components: [IssueUtil.getWarning( errorMessage )], flags: MessageFlags.IsComponentsV2 } );
 			} catch ( discordError ) {
 				Command.logger.error( discordError );
 			}

@@ -114,6 +114,11 @@ export class IssueUtil {
 			.addTextDisplayComponents( text => text.setContent( `${ AppEmojiUtil.get( 'search' ) } Found no results for "${ escapeMarkdown( query ) }"` ) );
 	}
 
+	/** Container with warning emoji before message */
+	public static getWarning( message: string ): ContainerBuilder {
+		return new ContainerBuilder().addTextDisplayComponents( text => text.setContent( `${ AppEmojiUtil.get( 'warn' ) } ${ message }` ) );
+	}
+
 	/** Container with text display per issue holding key, status and summary, spaced by separators */
 	private static addIssues( preview: ContainerBuilder, issues: Issue[] ): ContainerBuilder {
 		issues.forEach( ( { key, fields }, index ) => {
@@ -170,9 +175,9 @@ export class IssueUtil {
 		} catch ( error ) {
 			const jiraError = error as JiraError;
 			const messages: Record<number, string> = {
-				404: `**${ id }** doesn't exist.`,
-				403: `**${ id }** is private.`,
-				401: `**${ id }** is private or was deleted.`,
+				404: 'The provided issue ID **doesn\'t exist**.',
+				403: 'The provided issue ID is **private**.',
+				401: 'The provided issue ID is **private**.',
 			};
 			const message = jiraError.response && messages[jiraError.status ?? 0];
 			throw new Error( message || `Couldn't load **${ id }**: ${ jiraError.message }` );
