@@ -12,9 +12,11 @@ forbiddenTicketPrefix: '!'
 
 requiredTicketPrefix: ''
 
-embedDeletionEmoji: '🗑️'
+previews:
+  deletionEmoji: '🗑️'
 
-maxSearchResults: 10
+search:
+  maxResults: 10
 
 projects:
   - BDS

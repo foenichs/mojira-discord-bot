@@ -48,11 +48,15 @@ forbiddenTicketPrefix: <string>
 # When omitted or empty, no prefix is required for posting embeds.
 requiredTicketPrefix: <string>
 
-# An emoji or emoji ID which, when reacted to a bot embed, deletes it.
-embedDeletionEmoji: <string>
+# Settings about the bot's issue previews.
+previews:
+  # An emoji or emoji ID which, when reacted to a bot embed, deletes it.
+  deletionEmoji: <string>
 
-# The maximum number of results returned by the jira search command.
-maxSearchResults: <number>
+# Settings about the search command.
+search:
+  # The maximum number of results returned by the jira search command.
+  maxResults: <number>
 
 # The projects the bot should be able to find tickets for.
 projects:

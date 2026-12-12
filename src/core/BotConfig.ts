@@ -174,9 +174,9 @@ export default class BotConfig {
 		this.forbiddenTicketPrefix = getOrDefault( 'forbiddenTicketPrefix', '' );
 		this.requiredTicketPrefix = getOrDefault( 'requiredTicketPrefix', '' );
 
-		this.embedDeletionEmoji = getOrDefault( 'embedDeletionEmoji', '' );
+		this.embedDeletionEmoji = getOrDefault( 'previews.deletionEmoji', '' );
 
-		this.maxSearchResults = config.get( 'maxSearchResults' );
+		this.maxSearchResults = config.get( 'search.maxResults' );
 
 		this.projects = config.get( 'projects' );
 
