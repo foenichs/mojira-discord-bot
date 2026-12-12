@@ -5,6 +5,7 @@ import MojiraBot from './MojiraBot.js';
 import Sqlite3 from 'better-sqlite3';
 import { VersionChangeType } from '../modules/feeds/VersionFeedTask.js';
 import SlashCommandRegister from './commands/commandHandlers/SlashCommandRegister.js';
+import type { IssueDetails } from '../util/IssueUtil.js';
 
 function getOrDefault<T>( configPath: string, defaultValue: T ): T {
 	if ( !config.has( configPath ) ) MojiraBot.logger.debug( `config ${ configPath } not set, assuming default` );
@@ -92,6 +93,8 @@ export interface FilterFeedConfig {
 	title: string;
 	titleSingle?: string;
 	publish?: boolean;
+	details?: IssueDetails;
+	titleEmoji?: string;
 	cached?: boolean;
 }
 

@@ -1,6 +1,6 @@
 import { IssueUtil } from '../../util/IssueUtil.js';
 import { FilterFeedConfig } from '../../core/BotConfig.js';
-import { MessageFlags, SendableChannels, TextDisplayBuilder } from 'discord.js';
+import { MessageFlags, SendableChannels } from 'discord.js';
 import log4js from 'log4js';
 import Task from '../../core/tasks/Task.js';
 import { NewsUtil } from '../../util/NewsUtil.js';
@@ -11,11 +11,10 @@ export default class FilterFeedTask extends Task {
 	private static logger = log4js.getLogger( 'FilterFeedTask' );
 	private static lastRunRegex = /\{\{lastRun\}\}/g;
 
+	private feedConfig: FilterFeedConfig;
 	private channel: SendableChannels;
 	private jql: string;
 	private filterFeedEmoji: string;
-	private title: string;
-	private titleSingle: string;
 	private publish: boolean;
 
 	private lastRun: number = 0;
@@ -23,11 +22,10 @@ export default class FilterFeedTask extends Task {
 	constructor( feedConfig: FilterFeedConfig, channel: SendableChannels ) {
 		super();
 
+		this.feedConfig = feedConfig;
 		this.channel = channel;
 		this.jql = feedConfig.jql;
 		this.filterFeedEmoji = feedConfig.filterFeedEmoji;
-		this.title = feedConfig.title;
-		this.titleSingle = feedConfig.titleSingle || feedConfig.title.replace( /\{\{num\}\}/g, '1' );
 		this.publish = feedConfig.publish ?? false;
 	}
 
@@ -57,13 +55,9 @@ export default class FilterFeedTask extends Task {
 
 		if ( unknownTickets.length > 0 ) {
 			try {
-
-				const several = unknownTickets.length > 1;
-				const title = several ? this.title.replace( /\{\{num\}\}/g, unknownTickets.length.toString() ) : this.titleSingle;
-				const preview = several ? await IssueUtil.getCompactPreview( unknownTickets ) : await IssueUtil.getPreview( unknownTickets[0] );
 				const filterFeedMessage = await this.channel.send( {
 					flags: MessageFlags.IsComponentsV2,
-					components: [new TextDisplayBuilder().setContent( title ), preview],
+					components: [await IssueUtil.getFeedPreview( unknownTickets, this.feedConfig )],
 				} );
 
 				if ( this.publish ) {

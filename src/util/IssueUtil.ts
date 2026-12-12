@@ -1,9 +1,9 @@
 import {
 	ActionRowBuilder, ButtonBuilder, ButtonStyle, Component, ComponentType, ContainerBuilder, escapeMarkdown,
-	Message, PartialMessage, SeparatorSpacingSize, Snowflake,
+	Message, PartialMessage, SeparatorBuilder, SeparatorSpacingSize, Snowflake, TextDisplayBuilder,
 } from 'discord.js';
 import { JiraError, Version2Models } from 'jira.js';
-import BotConfig from '../core/BotConfig.js';
+import BotConfig, { FilterFeedConfig } from '../core/BotConfig.js';
 import MojiraBot from '../core/MojiraBot.js';
 import { AppEmojiUtil } from './AppEmojiUtil.js';
 import { MarkdownUtil } from './MarkdownUtil.js';
@@ -100,8 +100,8 @@ export class IssueUtil {
 		const position = ( key: string ): number => fitting.includes( key ) ? fitting.indexOf( key ) : fitting.length;
 		issues = issues.sort( ( a, b ) => position( a.key ) - position( b.key ) ).slice( 0, shown );
 
-		// Single preview if others weren't found, as one text display has too few component IDs for invoker ID
-		if ( issues.length === 1 ) return this.getPreview( issues[0].key, invoker );
+		// Single preview if others weren't found and invoker given, as one text display has too few component IDs for invoker ID
+		if ( issues.length === 1 && invoker ) return this.getPreview( issues[0].key, invoker );
 
 		const preview = this.addIssues( new ContainerBuilder(), issues, details );
 		if ( fitting.length > shown ) {
@@ -122,13 +122,26 @@ export class IssueUtil {
 		if ( !issues.length ) return undefined;
 
 		const total = Math.max( count, issues.length );
-		const preview = new ContainerBuilder()
-			.addTextDisplayComponents( text => text.setContent( `### ${ AppEmojiUtil.get( 'search' ) } Results for "${ escapeMarkdown( query ) }"` ) );
-		this.addIssues( this.addSeparator( preview, true ), issues, this.compactDetails );
+		const preview = this.addHeader( this.addIssues( new ContainerBuilder(), issues, this.compactDetails ), `Results for "${ escapeMarkdown( query ) }"`, 'search' );
 
 		const url = MarkdownUtil.searchUrl( jql );
 		if ( total > issues.length && url.length <= 512 ) this.addLink( this.addSeparator( preview, true ), `View all ${ total } issues`, url );
 		return this.encodeInvoker( preview, invoker );
+	}
+
+	/** Compact preview of feed's issues in given order, headed by feed's title for their number */
+	public static async getFeedPreview( ids: string[], feed: FilterFeedConfig ): Promise<ContainerBuilder> {
+		const title = ids.length > 1
+			? feed.title.replace( /\{\{num\}\}/g, ids.length.toString() )
+			: feed.titleSingle || feed.title.replace( /\{\{num\}\}/g, '1' );
+		return this.addHeader( await this.getCompactPreview( ids, undefined, undefined, feed.details ), title, feed.titleEmoji );
+	}
+
+	/** Container with heading of text, after emoji if given, above divider inserted before its components */
+	private static addHeader( preview: ContainerBuilder, text: string, emoji?: string ): ContainerBuilder {
+		return preview.spliceComponents( 0, 0,
+			new TextDisplayBuilder().setContent( `### ${ emoji ? `${ AppEmojiUtil.get( emoji ) } ` : '' }${ text }` ),
+			new SeparatorBuilder().setDivider( true ).setSpacing( SeparatorSpacingSize.Small ) );
 	}
 
 	/** Container telling search for query found no results */
