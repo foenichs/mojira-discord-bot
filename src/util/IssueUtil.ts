@@ -96,7 +96,8 @@ export class IssueUtil {
 	public static async getSearchPreview( jql: string, query: string, shown: number, invoker?: Snowflake ): Promise<ContainerBuilder | undefined> {
 		const [ { issues = [] }, { count = 0 } ] = await Promise.all( [
 			MojiraBot.jira.issueSearch.searchForIssuesUsingJqlEnhancedSearch( {
-				jql, maxResults: shown, fields: this.listFields,
+				// Newest first, matching tracker's search
+				jql: `${ jql } ORDER BY created DESC`, maxResults: shown, fields: this.listFields,
 			} ) as Promise<{ issues?: Issue[] }>,
 			MojiraBot.jira.issueSearch.countIssues( { jql } ),
 		] );
