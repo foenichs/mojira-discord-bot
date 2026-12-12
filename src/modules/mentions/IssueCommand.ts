@@ -1,4 +1,4 @@
-import { ChatInputCommandInteraction, InteractionReplyOptions, MessageFlags, SlashCommandBuilder, SharedSlashCommand } from 'discord.js';
+import { ChatInputCommandInteraction, ContainerBuilder, MessageFlags, SlashCommandBuilder, SharedSlashCommand } from 'discord.js';
 import { ChannelConfigUtil } from '../../util/ChannelConfigUtil.js';
 import { IssueUtil } from '../../util/IssueUtil.js';
 import SlashCommand from '../../core/commands/commandHandlers/SlashCommand.js';
@@ -25,33 +25,26 @@ export default class IssueCommand extends SlashCommand {
 		const issueRegex = new RegExp( `^${ IssueUtil.pattern }$` );
 
 		const invalid = issues.length ? issues.find( issue => !issueRegex.test( issue ) ) : input;
-		let preview: InteractionReplyOptions | undefined;
-		let error = '';
-		if ( invalid !== undefined ) {
-			error = 'The provided issue ID is **invalid**.';
-		} else {
+		try {
+			if ( invalid !== undefined ) {
+				const warning = IssueUtil.getWarning( 'The provided issue ID is **invalid**.' );
+				await interaction.reply( { components: [warning], flags: [MessageFlags.Ephemeral, MessageFlags.IsComponentsV2] } );
+				return true;
+			}
+
+			await interaction.deferReply();
+			let container: ContainerBuilder;
 			try {
-				const container = issues.length === 1
+				container = issues.length === 1
 					? await IssueUtil.getPreview( issues[0], interaction.user.id )
 					: await IssueUtil.getCompactPreview( issues, interaction.user.id );
-				preview = { components: [container], flags: MessageFlags.IsComponentsV2 };
 			} catch ( err ) {
-				error = ( err as Error ).message;
+				await interaction.deleteReply();
+				const warning = IssueUtil.getWarning( ( err as Error ).message );
+				await interaction.followUp( { components: [warning], flags: [MessageFlags.Ephemeral, MessageFlags.IsComponentsV2] } );
+				return true;
 			}
-		}
-
-		if ( preview === undefined ) {
-			try {
-				await interaction.reply( { components: [IssueUtil.getWarning( error )], flags: [MessageFlags.Ephemeral, MessageFlags.IsComponentsV2] } );
-			} catch ( err ) {
-				SlashCommand.logger.error( err );
-				return false;
-			}
-			return true;
-		}
-
-		try {
-			await interaction.reply( preview );
+			await interaction.editReply( { components: [container], flags: MessageFlags.IsComponentsV2 } );
 		} catch ( err ) {
 			SlashCommand.logger.error( err );
 			return false;
