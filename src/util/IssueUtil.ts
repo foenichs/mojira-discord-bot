@@ -228,9 +228,9 @@ export class IssueUtil {
 			shown.push( `${ AppEmojiUtil.get( 'reporter' ) } **${ escapeMarkdown( reporter.displayName ) }**` );
 		}
 		if ( details.comments !== undefined && ( comment?.total ?? 0 ) >= details.comments ) {
-			shown.push( `${ AppEmojiUtil.get( 'comments' ) } **${ comment.total }** Comments` );
+			shown.push( `${ AppEmojiUtil.get( 'comments' ) } **${ comment.total }**` );
 		}
-		if ( details.votes !== undefined && ( votes?.votes ?? 0 ) >= details.votes ) shown.push( `${ AppEmojiUtil.get( 'votes' ) } **${ votes.votes }** Votes` );
+		if ( details.votes !== undefined && ( votes?.votes ?? 0 ) >= details.votes ) shown.push( `${ AppEmojiUtil.get( 'votes' ) } **${ votes.votes }**` );
 
 		// Non-breaking spaces keep each detail on one line
 		return shown.map( detail => detail.replace( / /g, ' ' ) ).join( '   ' );
