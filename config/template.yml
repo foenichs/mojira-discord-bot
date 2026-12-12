@@ -194,7 +194,7 @@ roleGroups:
 
 # A list of feeds that should be sent when there are unknown tickets in a specific filter.
 filterFeeds:
-    # The filter's JQL query. Its ORDER BY clause sets the order of issues in previews.
+    # The filter's JQL query. Its ORDER BY clause sets the order of issues in previews, with issues edited into a preview appended.
   - jql: <string>
 
     # The JQL query for which tickets should be allowed to be reposted that have been posted previously.
@@ -239,6 +239,10 @@ filterFeeds:
     # The name of the app emoji before the heading of feed previews.
     # Optional; none by default.
     titleEmoji: <string>
+
+    # The time in milliseconds since the last preview's newest issue in which new issues are edited into it while it has room.
+    # Only for feeds that aren't cached. Optional; 0 by default.
+    joinWindow: <number>
 
     # Whether the bot should cache tickets in the filter feed.
     # If false, the variable {{lastRun}} should be included in the jql and issues past the first 10 are held for the next preview, but when true, the filter feed will be less efficient.

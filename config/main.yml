@@ -72,6 +72,7 @@ filterFeeds:
     details:
       status: priority
     titleEmoji: triage
+    joinWindow: 900000
     cached: false
 
     #java-fixes
@@ -86,6 +87,7 @@ filterFeeds:
     details:
       created: true
       votes: 2
+    joinWindow: 21600000
     cached: false
 
     # bedrock-fixes
@@ -100,6 +102,7 @@ filterFeeds:
     details:
       created: true
       votes: 2
+    joinWindow: 21600000
     cached: false
 
 versionFeeds:

@@ -1,6 +1,6 @@
 import { IssueUtil } from '../../util/IssueUtil.js';
 import { FilterFeedConfig } from '../../core/BotConfig.js';
-import { MessageFlags, SendableChannels } from 'discord.js';
+import { Message, MessageFlags, SendableChannels } from 'discord.js';
 import log4js from 'log4js';
 import Task from '../../core/tasks/Task.js';
 import { NewsUtil } from '../../util/NewsUtil.js';
@@ -16,9 +16,13 @@ export default class FilterFeedTask extends Task {
 	private jql: string;
 	private filterFeedEmoji: string;
 	private publish: boolean;
+	private joinWindow: number;
 
 	// Issues held back for next preview
 	private heldTickets: string[] = [];
+
+	// Last post with its issues, and when its newest issue was added
+	private lastPost?: { message: Message, tickets: string[], updated: number };
 
 	private lastRun: number = 0;
 
@@ -30,6 +34,7 @@ export default class FilterFeedTask extends Task {
 		this.jql = feedConfig.jql;
 		this.filterFeedEmoji = feedConfig.filterFeedEmoji;
 		this.publish = feedConfig.publish ?? false;
+		this.joinWindow = feedConfig.joinWindow ?? 0;
 	}
 
 	protected async init(): Promise<void> {
@@ -56,10 +61,32 @@ export default class FilterFeedTask extends Task {
 			return;
 		}
 
-		// Held issues first, those past compact limit held for next preview
-		const tickets = [...new Set( [...this.heldTickets, ...unknownTickets] )];
-		unknownTickets = tickets.slice( 0, IssueUtil.listedIssues );
-		const heldTickets = tickets.slice( unknownTickets.length );
+		const now = new Date().valueOf();
+		// Held issues first, without those already in last post
+		const tickets = [...new Set( [...this.heldTickets, ...unknownTickets] )].filter( ticket => !this.lastPost?.tickets.includes( ticket ) );
+
+		// Issues edited into last post while it has room and its newest issue is within join window
+		const { lastPost } = this;
+		let joining = lastPost && now - lastPost.updated < this.joinWindow ? tickets.slice( 0, IssueUtil.listedIssues - lastPost.tickets.length ) : [];
+
+		if ( joining.length && lastPost ) {
+			const joined = [...lastPost.tickets, ...joining];
+			try {
+				await lastPost.message.edit( { components: [await IssueUtil.getFeedPreview( joined, this.feedConfig )] } );
+				this.lastPost = { message: lastPost.message, tickets: joined, updated: now };
+			} catch ( error ) {
+				// Failed edit drops last post, so joining issues go into new preview
+				FilterFeedTask.logger.error( `[${ this.id }] Could not edit last feed message`, error );
+				this.lastPost = undefined;
+				joining = [];
+			}
+		}
+
+		const rest = tickets.slice( joining.length );
+
+		// Issues past compact limit held for next preview
+		unknownTickets = rest.slice( 0, IssueUtil.listedIssues );
+		const heldTickets = rest.slice( unknownTickets.length );
 
 		try {
 			if ( unknownTickets.length ) {
@@ -67,6 +94,7 @@ export default class FilterFeedTask extends Task {
 					flags: MessageFlags.IsComponentsV2,
 					components: [await IssueUtil.getFeedPreview( unknownTickets, this.feedConfig )],
 				} );
+				this.lastPost = { message: filterFeedMessage, tickets: unknownTickets, updated: now };
 
 				if ( this.publish ) {
 					NewsUtil.publishMessage( filterFeedMessage ).catch( err => {
