@@ -10,19 +10,37 @@ import { MarkdownUtil } from './MarkdownUtil.js';
 
 type Issue = Version2Models.Issue & { fields: { customfield_10054?: { value: string } } };
 
+// Details shown next to issue ID in this order, status where set, comments and votes from given count
+export interface IssueDetails {
+	status?: 'status';
+	created?: boolean;
+	reporter?: boolean;
+	comments?: number;
+	votes?: number;
+}
+
 export class IssueUtil {
-	// Fields shown in preview, with confirmation status in customfield_10054
-	private static readonly previewFields = [
-		'summary', 'description', 'resolution', 'fixVersions', 'customfield_10054', 'reporter', 'comment', 'votes', 'created',
-	];
+	// Fields each detail needs, with confirmation status in customfield_10054
+	private static readonly detailFields: Record<keyof IssueDetails, string[]> = {
+		status: [ 'resolution', 'fixVersions', 'customfield_10054' ],
+		created: [ 'created' ],
+		reporter: [ 'reporter' ],
+		comments: [ 'comment' ],
+		votes: [ 'votes' ],
+	};
 
 	// Rendered lines and characters per line description is cut to
 	private static readonly descriptionLines = 3;
 	private static readonly descriptionLineWidth = 88;
 
-	// Issues shown in compact preview, with fields shown per issue in compact and search previews
+	// Issues shown in compact preview, with details shown per issue in compact and search previews by default
 	private static readonly listedIssues = 10;
-	private static readonly listFields = [ 'summary', 'resolution', 'fixVersions', 'customfield_10054' ];
+	private static readonly compactDetails: IssueDetails = { status: 'status' };
+
+	/** Details shown in single issue preview */
+	private static get previewDetails(): IssueDetails {
+		return { status: 'status', created: true, reporter: true, comments: 2, votes: 2 };
+	}
 
 	// Invoker ID bits per component ID, with chunk position in bits above
 	private static readonly invokerChunkBits = 21n;
@@ -53,14 +71,14 @@ export class IssueUtil {
 		const preview = new ContainerBuilder()
 			.addTextDisplayComponents( text => text.setContent( description ? `${ title }\n${ description }` : title ) )
 			.addSeparatorComponents( separator => separator.setDivider( false ).setSpacing( SeparatorSpacingSize.Small ) )
-			.addTextDisplayComponents( text => text.setContent( this.getDetails( fields ) ) );
+			.addTextDisplayComponents( text => text.setContent( this.getDetails( fields, this.previewDetails ) ) );
 
 		// Invoker ID encoded in component IDs
 		return this.encodeInvoker( preview, invoker );
 	}
 
-	/** Compact preview listing first issues in given order with status and summary, linking search for all if more */
-	public static async getCompactPreview( ids: string[], invoker?: Snowflake, shown = this.listedIssues ): Promise<ContainerBuilder> {
+	/** Compact preview listing first issues in given order with details and summary, linking search for all if more */
+	public static async getCompactPreview( ids: string[], invoker?: Snowflake, shown = this.listedIssues, details = this.compactDetails ): Promise<ContainerBuilder> {
 		const searchUrl = ( keys: string[] ): string => MarkdownUtil.searchUrl( `key in(${ keys.join( ',' ) })` );
 		const fitting = ids.filter( ( _id, index ) => searchUrl( ids.slice( 0, index + 1 ) ).length <= 512 );
 		const names = fitting.map( id => `**${ id }**` );
@@ -71,7 +89,7 @@ export class IssueUtil {
 			( { issues = [] } = await MojiraBot.jira.issueSearch.searchForIssuesUsingJqlEnhancedSearch( {
 				jql: `id IN (${ fitting.join( ',' ) })`,
 				maxResults: fitting.length,
-				fields: this.listFields,
+				fields: this.getFields( details ),
 			} ) as { issues?: Issue[] } );
 		} catch ( error ) {
 			throw new Error( `Couldn't load ${ listed }: ${ ( error as JiraError ).message }` );
@@ -85,7 +103,7 @@ export class IssueUtil {
 		// Single preview if others weren't found, as one text display has too few component IDs for invoker ID
 		if ( issues.length === 1 ) return this.getPreview( issues[0].key, invoker );
 
-		const preview = this.addIssues( new ContainerBuilder(), issues );
+		const preview = this.addIssues( new ContainerBuilder(), issues, details );
 		if ( fitting.length > shown ) {
 			this.addLink( this.addSeparator( preview, false ), `View all ${ fitting.length } issues`, searchUrl( fitting ) );
 		}
@@ -97,7 +115,7 @@ export class IssueUtil {
 		const [ { issues = [] }, { count = 0 } ] = await Promise.all( [
 			MojiraBot.jira.issueSearch.searchForIssuesUsingJqlEnhancedSearch( {
 				// Newest first, matching tracker's search
-				jql: `${ jql } ORDER BY created DESC`, maxResults: shown, fields: this.listFields,
+				jql: `${ jql } ORDER BY created DESC`, maxResults: shown, fields: this.getFields( this.compactDetails ),
 			} ) as Promise<{ issues?: Issue[] }>,
 			MojiraBot.jira.issueSearch.countIssues( { jql } ),
 		] );
@@ -106,7 +124,7 @@ export class IssueUtil {
 		const total = Math.max( count, issues.length );
 		const preview = new ContainerBuilder()
 			.addTextDisplayComponents( text => text.setContent( `### ${ AppEmojiUtil.get( 'search' ) } Results for "${ escapeMarkdown( query ) }"` ) );
-		this.addIssues( this.addSeparator( preview, true ), issues );
+		this.addIssues( this.addSeparator( preview, true ), issues, this.compactDetails );
 
 		const url = MarkdownUtil.searchUrl( jql );
 		if ( total > issues.length && url.length <= 512 ) this.addLink( this.addSeparator( preview, true ), `View all ${ total } issues`, url );
@@ -124,10 +142,10 @@ export class IssueUtil {
 		return new ContainerBuilder().addTextDisplayComponents( text => text.setContent( `${ AppEmojiUtil.get( 'warn' ) } ${ message }` ) );
 	}
 
-	/** Container with text display per issue holding key, status and summary, spaced by separators */
-	private static addIssues( preview: ContainerBuilder, issues: Issue[] ): ContainerBuilder {
+	/** Container with text display per issue holding key, details and summary, spaced by separators */
+	private static addIssues( preview: ContainerBuilder, issues: Issue[], details: IssueDetails ): ContainerBuilder {
 		issues.forEach( ( { key, fields }, index ) => {
-			const title = `[**${ key }**](https://bugs.mojang.com/browse/${ key })   ${ this.getDetails( fields, true ) }`;
+			const title = [ `[**${ key }**](https://bugs.mojang.com/browse/${ key })`, this.getDetails( fields, details ) ].filter( Boolean ).join( '   ' );
 			if ( index ) this.addSeparator( preview, false );
 			preview.addTextDisplayComponents( text => text.setContent( `${ title }\n${ this.getPlainText( fields.summary ) }` ) );
 		} );
@@ -176,7 +194,7 @@ export class IssueUtil {
 	/** Issue with preview fields, throwing readable error if it can't be retrieved */
 	private static async getIssue( id: string ): Promise<Issue> {
 		try {
-			return await MojiraBot.jira.issues.getIssue( { issueIdOrKey: id, fields: this.previewFields } );
+			return await MojiraBot.jira.issues.getIssue( { issueIdOrKey: id, fields: [ 'description', ...this.getFields( this.previewDetails ) ] } );
 		} catch ( error ) {
 			const jiraError = error as JiraError;
 			const messages: Record<number, string> = {
@@ -189,25 +207,33 @@ export class IssueUtil {
 		}
 	}
 
-	/** Line of issue details, only status if brief */
-	private static getDetails( fields: Issue['fields'], brief = false ): string {
-		const { resolution, fixVersions, customfield_10054, created, reporter, comment, votes } = fields;
-		const fixVersionNames = fixVersions.map( version => version.name ).join( ', ' );
-		const fixedIn = resolution?.name === 'Fixed' && fixVersionNames ? ` in ${ fixVersionNames }` : '';
-		const status = resolution ? `${ resolution.name }${ fixedIn }` : customfield_10054?.value ?? 'Unresolved';
+	/** Summary and fields given details need */
+	private static getFields( details: IssueDetails ): string[] {
+		return [ 'summary', ...( Object.keys( details ) as ( keyof IssueDetails )[] ).flatMap( detail => this.detailFields[detail] ) ];
+	}
 
-		const details = [ `${ AppEmojiUtil.get( resolution ? 'resolved' : 'unresolved' ) } **${ escapeMarkdown( status ) }**` ];
-		if ( !brief ) {
-			details.push( `${ AppEmojiUtil.get( 'created' ) } ${ MarkdownUtil.timestamp( new Date( created ), 'R' ) }` );
-			if ( reporter?.displayName ) {
-				details.push( `${ AppEmojiUtil.get( 'reporter' ) } **${ escapeMarkdown( reporter.displayName ) }**` );
-			}
-			if ( ( comment?.total ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'comments' ) } **${ comment.total }** Comments` );
-			if ( ( votes?.votes ?? 0 ) >= 2 ) details.push( `${ AppEmojiUtil.get( 'votes' ) } **${ votes.votes }** Votes` );
+	/** Line of given issue details */
+	private static getDetails( fields: Issue['fields'], details: IssueDetails ): string {
+		const { resolution, fixVersions, customfield_10054, created, reporter, comment, votes } = fields;
+		const shown: string[] = [];
+
+		if ( details.status ) {
+			const fixVersionNames = fixVersions.map( version => version.name ).join( ', ' );
+			const fixedIn = resolution?.name === 'Fixed' && fixVersionNames ? ` in ${ fixVersionNames }` : '';
+			const status = resolution ? `${ resolution.name }${ fixedIn }` : customfield_10054?.value ?? 'Unresolved';
+			shown.push( `${ AppEmojiUtil.get( resolution ? 'resolved' : 'unresolved' ) } **${ escapeMarkdown( status ) }**` );
 		}
+		if ( details.created ) shown.push( `${ AppEmojiUtil.get( 'created' ) } ${ MarkdownUtil.timestamp( new Date( created ), 'R' ) }` );
+		if ( details.reporter && reporter?.displayName ) {
+			shown.push( `${ AppEmojiUtil.get( 'reporter' ) } **${ escapeMarkdown( reporter.displayName ) }**` );
+		}
+		if ( details.comments !== undefined && ( comment?.total ?? 0 ) >= details.comments ) {
+			shown.push( `${ AppEmojiUtil.get( 'comments' ) } **${ comment.total }** Comments` );
+		}
+		if ( details.votes !== undefined && ( votes?.votes ?? 0 ) >= details.votes ) shown.push( `${ AppEmojiUtil.get( 'votes' ) } **${ votes.votes }** Votes` );
 
 		// Non-breaking spaces keep each detail on one line
-		return details.map( detail => detail.replace( / /g, ' ' ) ).join( '   ' );
+		return shown.map( detail => detail.replace( / /g, ' ' ) ).join( '   ' );
 	}
 
 	/** Description as plain text without first heading and repeated summary, lines joined by two spaces and cut to fit preview */
