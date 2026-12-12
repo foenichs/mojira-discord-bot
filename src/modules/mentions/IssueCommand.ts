@@ -33,7 +33,7 @@ export default class IssueCommand extends SlashCommand {
 			try {
 				const container = issues.length === 1
 					? await IssueUtil.getPreview( issues[0], interaction.user.id )
-					: await IssueUtil.getListPreview( issues, interaction.user.id );
+					: await IssueUtil.getCompactPreview( issues, interaction.user.id );
 				preview = { components: [container], flags: MessageFlags.IsComponentsV2 };
 			} catch ( err ) {
 				error = ( err as Error ).message;

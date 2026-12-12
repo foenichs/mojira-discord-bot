@@ -60,7 +60,7 @@ export default class FilterFeedTask extends Task {
 
 				const several = unknownTickets.length > 1;
 				const title = several ? this.title.replace( /\{\{num\}\}/g, unknownTickets.length.toString() ) : this.titleSingle;
-				const preview = several ? await IssueUtil.getListPreview( unknownTickets ) : await IssueUtil.getPreview( unknownTickets[0] );
+				const preview = several ? await IssueUtil.getCompactPreview( unknownTickets ) : await IssueUtil.getPreview( unknownTickets[0] );
 				const filterFeedMessage = await this.channel.send( {
 					flags: MessageFlags.IsComponentsV2,
 					components: [new TextDisplayBuilder().setContent( title ), preview],

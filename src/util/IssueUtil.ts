@@ -20,7 +20,7 @@ export class IssueUtil {
 	private static readonly descriptionLines = 3;
 	private static readonly descriptionLineWidth = 88;
 
-	// Issues shown in list preview, with fields shown per issue in list and search previews
+	// Issues shown in compact preview, with fields shown per issue in compact and search previews
 	private static readonly listedIssues = 10;
 	private static readonly listFields = [ 'summary', 'resolution', 'fixVersions', 'customfield_10054' ];
 
@@ -59,8 +59,8 @@ export class IssueUtil {
 		return this.encodeInvoker( preview, invoker );
 	}
 
-	/** Container listing first issues with status and summary, linking search for all if more */
-	public static async getListPreview( ids: string[], invoker?: Snowflake, shown = this.listedIssues ): Promise<ContainerBuilder> {
+	/** Compact preview listing first issues with status and summary, linking search for all if more */
+	public static async getCompactPreview( ids: string[], invoker?: Snowflake, shown = this.listedIssues ): Promise<ContainerBuilder> {
 		const searchUrl = ( keys: string[] ): string => MarkdownUtil.searchUrl( `key in(${ keys.join( ',' ) })` );
 		const fitting = ids.filter( ( _id, index ) => searchUrl( ids.slice( 0, index + 1 ) ).length <= 512 );
 		const names = fitting.map( id => `**${ id }**` );

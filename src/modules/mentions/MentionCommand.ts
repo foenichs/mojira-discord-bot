@@ -5,7 +5,7 @@ import { ChannelConfigUtil } from '../../util/ChannelConfigUtil.js';
 import { IssueUtil } from '../../util/IssueUtil.js';
 
 export default class MentionCommand extends Command {
-	// Issues shown in list preview replying to mention
+	// Issues shown in compact preview replying to mention
 	private static readonly listedIssues = 4;
 
 	public test( messageText: string ): boolean | string[] {
@@ -36,7 +36,7 @@ export default class MentionCommand extends Command {
 		try {
 			const container = args.length === 1
 				? await IssueUtil.getPreview( args[0], message.author.id )
-				: await IssueUtil.getListPreview( args, message.author.id, MentionCommand.listedIssues );
+				: await IssueUtil.getCompactPreview( args, message.author.id, MentionCommand.listedIssues );
 			preview = { components: [container], flags: MessageFlags.IsComponentsV2 };
 		} catch ( error ) {
 			const { message: errorMessage } = error as Error;
