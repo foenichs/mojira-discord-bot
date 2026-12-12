@@ -63,7 +63,7 @@ roleGroups:
 
 filterFeeds:
     #java-triage
-  - jql: project = MC AND status changed BY 712020:d5700659-5369-4732-bae2-b41f1168d768 AFTER {{lastRun}}
+  - jql: project = MC AND status changed BY 712020:d5700659-5369-4732-bae2-b41f1168d768 AFTER {{lastRun}} ORDER BY updated ASC
     channel: '1275197626719141888' # new channel #java-triage
     publish: true
     interval: 300000
@@ -72,7 +72,7 @@ filterFeeds:
     cached: false
 
     #java-fixes
-  - jql: project = MC AND resolved > {{lastRun}} AND resolution = Fixed AND fixVersion in unreleasedVersions()
+  - jql: project = MC AND resolved > {{lastRun}} AND resolution = Fixed AND fixVersion in unreleasedVersions() ORDER BY resolved ASC
     channel: '666349583227682819'
     publish: true
     interval: 30000
@@ -82,7 +82,7 @@ filterFeeds:
     cached: false
 
     # bedrock-fixes
-  - jql: project IN (MCPE, BDS) AND (resolution CHANGED TO Fixed AFTER {{lastRun}} OR fixVersion CHANGED AFTER {{lastRun}}) AND fixVersion != EMPTY
+  - jql: project IN (MCPE, BDS) AND (resolution CHANGED TO Fixed AFTER {{lastRun}} OR fixVersion CHANGED AFTER {{lastRun}}) AND fixVersion != EMPTY ORDER BY resolved ASC
     channel: '974302728719314974'
     publish: true
     interval: 30000

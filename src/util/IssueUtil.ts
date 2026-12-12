@@ -59,7 +59,7 @@ export class IssueUtil {
 		return this.encodeInvoker( preview, invoker );
 	}
 
-	/** Compact preview listing first issues with status and summary, linking search for all if more */
+	/** Compact preview listing first issues in given order with status and summary, linking search for all if more */
 	public static async getCompactPreview( ids: string[], invoker?: Snowflake, shown = this.listedIssues ): Promise<ContainerBuilder> {
 		const searchUrl = ( keys: string[] ): string => MarkdownUtil.searchUrl( `key in(${ keys.join( ',' ) })` );
 		const fitting = ids.filter( ( _id, index ) => searchUrl( ids.slice( 0, index + 1 ) ).length <= 512 );
@@ -69,14 +69,18 @@ export class IssueUtil {
 		let issues: Issue[];
 		try {
 			( { issues = [] } = await MojiraBot.jira.issueSearch.searchForIssuesUsingJqlEnhancedSearch( {
-				jql: `id IN (${ fitting.join( ',' ) }) ORDER BY key ASC`,
-				maxResults: shown,
+				jql: `id IN (${ fitting.join( ',' ) })`,
+				maxResults: fitting.length,
 				fields: this.listFields,
 			} ) as { issues?: Issue[] } );
 		} catch ( error ) {
 			throw new Error( `Couldn't load ${ listed }: ${ ( error as JiraError ).message }` );
 		}
 		if ( !issues.length ) throw new Error( 'The provided issue IDs **don\'t exist** or are **private**.' );
+
+		// First issues in given order, moved ones with new key last
+		const position = ( key: string ): number => fitting.includes( key ) ? fitting.indexOf( key ) : fitting.length;
+		issues = issues.sort( ( a, b ) => position( a.key ) - position( b.key ) ).slice( 0, shown );
 
 		// Single preview if others weren't found, as one text display has too few component IDs for invoker ID
 		if ( issues.length === 1 ) return this.getPreview( issues[0].key, invoker );

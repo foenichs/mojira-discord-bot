@@ -186,7 +186,7 @@ roleGroups:
 
 # A list of feeds that should be sent when there are unknown tickets in a specific filter.
 filterFeeds:
-    # The filter's JQL query.
+    # The filter's JQL query. Its ORDER BY clause sets the order of issues in previews.
   - jql: <string>
 
     # The JQL query for which tickets should be allowed to be reposted that have been posted previously.
