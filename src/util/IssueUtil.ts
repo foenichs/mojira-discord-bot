@@ -218,8 +218,9 @@ export class IssueUtil {
 		const shown: string[] = [];
 
 		if ( details.status ) {
-			const fixVersionNames = fixVersions.map( version => version.name ).join( ', ' );
-			const fixedIn = resolution?.name === 'Fixed' && fixVersionNames ? ` in ${ fixVersionNames }` : '';
+			// Latest fix version, as version IDs grow with creation
+			const [ fixVersion ] = [ ...fixVersions ].sort( ( a, b ) => Number( b.id ) - Number( a.id ) );
+			const fixedIn = resolution?.name === 'Fixed' && fixVersion ? ` in ${ fixVersion.name }` : '';
 			const status = resolution ? `${ resolution.name }${ fixedIn }` : customfield_10054?.value ?? 'Unresolved';
 			shown.push( `${ AppEmojiUtil.get( resolution ? 'resolved' : 'unresolved' ) } **${ escapeMarkdown( status ) }**` );
 		}
