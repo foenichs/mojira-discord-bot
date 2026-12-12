@@ -8,11 +8,11 @@ import MojiraBot from '../core/MojiraBot.js';
 import { AppEmojiUtil } from './AppEmojiUtil.js';
 import { MarkdownUtil } from './MarkdownUtil.js';
 
-type Issue = Version2Models.Issue & { fields: { customfield_10054?: { value: string } } };
+type Issue = Version2Models.Issue & { fields: { customfield_10054?: { value: string }, customfield_10049?: { value: string } } };
 
-// Details shown next to issue ID in this order, status where set, comments and votes from given count
+// Details shown next to issue ID in this order, status or priority where set, comments and votes from given count
 export interface IssueDetails {
-	status?: 'status';
+	status?: 'status' | 'priority';
 	created?: boolean;
 	reporter?: boolean;
 	comments?: number;
@@ -20,9 +20,9 @@ export interface IssueDetails {
 }
 
 export class IssueUtil {
-	// Fields each detail needs, with confirmation status in customfield_10054
+	// Fields each detail needs, with confirmation status in customfield_10054 and priority in customfield_10049
 	private static readonly detailFields: Record<keyof IssueDetails, string[]> = {
-		status: [ 'resolution', 'fixVersions', 'customfield_10054' ],
+		status: [ 'resolution', 'fixVersions', 'customfield_10054', 'customfield_10049' ],
 		created: [ 'created' ],
 		reporter: [ 'reporter' ],
 		comments: [ 'comment' ],
@@ -212,12 +212,15 @@ export class IssueUtil {
 		return [ 'summary', ...( Object.keys( details ) as ( keyof IssueDetails )[] ).flatMap( detail => this.detailFields[detail] ) ];
 	}
 
-	/** Line of given issue details */
+	/** Line of given issue details, priority replacing status if wanted and set */
 	private static getDetails( fields: Issue['fields'], details: IssueDetails ): string {
-		const { resolution, fixVersions, customfield_10054, created, reporter, comment, votes } = fields;
+		const { resolution, fixVersions, customfield_10054, customfield_10049, created, reporter, comment, votes } = fields;
 		const shown: string[] = [];
 
-		if ( details.status ) {
+		// Priority emojis named after priority without spaces, like priorityVeryImportant
+		if ( details.status === 'priority' && customfield_10049 ) {
+			shown.push( `${ AppEmojiUtil.get( `priority${ customfield_10049.value.replace( / /g, '' ) }` ) } **${ escapeMarkdown( customfield_10049.value ) }**` );
+		} else if ( details.status ) {
 			// Latest fix version, as version IDs grow with creation
 			const [ fixVersion ] = [ ...fixVersions ].sort( ( a, b ) => Number( b.id ) - Number( a.id ) );
 			const fixedIn = resolution?.name === 'Fixed' && fixVersion ? ` in ${ fixVersion.name }` : '';
