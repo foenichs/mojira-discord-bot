@@ -53,6 +53,10 @@ previews:
   # An emoji or emoji ID which, when reacted to a bot embed, deletes it.
   deletionEmoji: <string>
 
+  # The minimum number of comments and votes for them to be shown in single issue previews.
+  minComments: <number>
+  minVotes: <number>
+
 # Settings about the search command.
 search:
   # The maximum number of results returned by the jira search command.

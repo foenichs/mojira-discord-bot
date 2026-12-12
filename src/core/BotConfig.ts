@@ -140,6 +140,8 @@ export default class BotConfig {
 	public static embedDeletionEmoji: string;
 
 	public static maxSearchResults: number;
+	public static minPreviewComments: number;
+	public static minPreviewVotes: number;
 
 	public static projects: string[];
 
@@ -177,6 +179,8 @@ export default class BotConfig {
 		this.embedDeletionEmoji = getOrDefault( 'previews.deletionEmoji', '' );
 
 		this.maxSearchResults = config.get( 'search.maxResults' );
+		this.minPreviewComments = config.get( 'previews.minComments' );
+		this.minPreviewVotes = config.get( 'previews.minVotes' );
 
 		this.projects = config.get( 'projects' );
 

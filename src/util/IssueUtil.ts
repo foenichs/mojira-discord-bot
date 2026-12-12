@@ -39,7 +39,7 @@ export class IssueUtil {
 
 	/** Details shown in single issue preview */
 	private static get previewDetails(): IssueDetails {
-		return { status: 'status', created: true, reporter: true, comments: 2, votes: 2 };
+		return { status: 'status', created: true, reporter: true, comments: BotConfig.minPreviewComments, votes: BotConfig.minPreviewVotes };
 	}
 
 	// Invoker ID bits per component ID, with chunk position in bits above
