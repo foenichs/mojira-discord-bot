@@ -17,6 +17,9 @@ export default class FilterFeedTask extends Task {
 	private filterFeedEmoji: string;
 	private publish: boolean;
 
+	// Issues held back for next preview
+	private heldTickets: string[] = [];
+
 	private lastRun: number = 0;
 
 	constructor( feedConfig: FilterFeedConfig, channel: SendableChannels ) {
@@ -53,8 +56,13 @@ export default class FilterFeedTask extends Task {
 			return;
 		}
 
-		if ( unknownTickets.length > 0 ) {
-			try {
+		// Held issues first, those past compact limit held for next preview
+		const tickets = [...new Set( [...this.heldTickets, ...unknownTickets] )];
+		unknownTickets = tickets.slice( 0, IssueUtil.listedIssues );
+		const heldTickets = tickets.slice( unknownTickets.length );
+
+		try {
+			if ( unknownTickets.length ) {
 				const filterFeedMessage = await this.channel.send( {
 					flags: MessageFlags.IsComponentsV2,
 					components: [await IssueUtil.getFeedPreview( unknownTickets, this.feedConfig )],
@@ -69,12 +77,13 @@ export default class FilterFeedTask extends Task {
 				if ( this.filterFeedEmoji !== undefined ) {
 					await filterFeedMessage.react( this.filterFeedEmoji );
 				}
-			} catch ( error ) {
-				FilterFeedTask.logger.error( `[${ this.id }] Could not send Discord message`, error );
-				return;
 			}
+		} catch ( error ) {
+			FilterFeedTask.logger.error( `[${ this.id }] Could not send Discord message`, error );
+			return;
 		}
 
+		this.heldTickets = heldTickets;
 		this.lastRun = new Date().valueOf();
 	}
 

@@ -34,7 +34,7 @@ export class IssueUtil {
 	private static readonly descriptionLineWidth = 88;
 
 	// Issues shown in compact preview, with details shown per issue in compact and search previews by default
-	private static readonly listedIssues = 10;
+	public static readonly listedIssues = 10;
 	private static readonly compactDetails: IssueDetails = { status: 'status' };
 
 	/** Details shown in single issue preview */
