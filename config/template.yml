@@ -244,6 +244,10 @@ filterFeeds:
     # Only for feeds that aren't cached. Optional; 0 by default.
     joinWindow: <number>
 
+    # Whether a single issue that can't be edited into the last preview should be held until more appear or the join window passes.
+    # Only for feeds that aren't cached. Optional; false by default.
+    holdSingle: <boolean>
+
     # Whether the bot should cache tickets in the filter feed.
     # If false, the variable {{lastRun}} should be included in the jql and issues past the first 10 are held for the next preview, but when true, the filter feed will be less efficient.
     # Optional; true by default.

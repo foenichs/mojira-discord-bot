@@ -96,6 +96,7 @@ export interface FilterFeedConfig {
 	details?: IssueDetails;
 	titleEmoji?: string;
 	joinWindow?: number;
+	holdSingle?: boolean;
 	cached?: boolean;
 }
 

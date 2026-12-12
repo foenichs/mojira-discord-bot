@@ -17,9 +17,11 @@ export default class FilterFeedTask extends Task {
 	private filterFeedEmoji: string;
 	private publish: boolean;
 	private joinWindow: number;
+	private holdSingle: boolean;
 
-	// Issues held back for next preview
+	// Issues held back for next preview, and when first of them was found
 	private heldTickets: string[] = [];
+	private heldSince = 0;
 
 	// Last post with its issues, and when its newest issue was added
 	private lastPost?: { message: Message, tickets: string[], updated: number };
@@ -35,6 +37,7 @@ export default class FilterFeedTask extends Task {
 		this.filterFeedEmoji = feedConfig.filterFeedEmoji;
 		this.publish = feedConfig.publish ?? false;
 		this.joinWindow = feedConfig.joinWindow ?? 0;
+		this.holdSingle = feedConfig.holdSingle ?? false;
 	}
 
 	protected async init(): Promise<void> {
@@ -84,9 +87,12 @@ export default class FilterFeedTask extends Task {
 
 		const rest = tickets.slice( joining.length );
 
-		// Issues past compact limit held for next preview
-		unknownTickets = rest.slice( 0, IssueUtil.listedIssues );
+		// Lone issue held until more appear or join window passes, those past compact limit held for next preview
+		const since = this.heldTickets.length && rest[0] === this.heldTickets[0] ? this.heldSince : now;
+		const hold = this.holdSingle && rest.length === 1 && now - since < this.joinWindow;
+		unknownTickets = hold ? [] : rest.slice( 0, IssueUtil.listedIssues );
 		const heldTickets = rest.slice( unknownTickets.length );
+		this.heldSince = since;
 
 		try {
 			if ( unknownTickets.length ) {

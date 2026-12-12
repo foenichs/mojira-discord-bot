@@ -73,6 +73,7 @@ filterFeeds:
       status: priority
     titleEmoji: triage
     joinWindow: 900000
+    holdSingle: true
     cached: false
 
     #java-fixes
